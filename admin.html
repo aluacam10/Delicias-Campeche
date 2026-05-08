@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal Administrador - Delicias de Campeche</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- BASE DE DATOS COMPARTIDA (Sincroniza con Tienda y Empleados) -->
+    <script>
+        const DB_KEY = 'delicias_campeche_db_v4';
+
+        const defaultData = {
+            users: [
+                { id: 1, name: "Admin Principal", email: "admin@correo.com", password: "admin", role: "admin" },
+                { id: 2, name: "Empleado de Cocina", email: "emp@correo.com", password: "123", role: "employee" },
+                { id: 3, name: "Cliente Prueba", email: "test@correo.com", password: "123", role: "client" }
+            ],
+            products: [
+                { id: 1, name: "Café Americano", category: "Bebidas", desc: "Grano tostado de altura.", price: 35.00, stock: 50, img: "https://images.unsplash.com/photo-1541167760496-162955ed8a9f?w=500" },
+                { id: 2, name: "Pastel Tres Leches", category: "Pasteles", desc: "Clásico bañado en vainilla.", price: 450.00, stock: 15, img: "https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=500" },
+                { id: 3, name: "Galletas Chispas", category: "Galletas", desc: "Cacao puro 70%.", price: 25.00, stock: 30, img: "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?w=500" },
+                { id: 4, name: "Concha de Vainilla", category: "Pan Dulce", desc: "Masa madre cubierta de azúcar.", price: 18.00, stock: 50, img: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500" }
+            ],
+            reviews: [],
+            orders: []
+        };
+
+        window.DB = {
+            init: function() { if (!localStorage.getItem(DB_KEY)) localStorage.setItem(DB_KEY, JSON.stringify(defaultData)); },
+            getData: function() { return JSON.parse(localStorage.getItem(DB_KEY)); },
+            saveData: function(data) { localStorage.setItem(DB_KEY, JSON.stringify(data)); window.dispatchEvent(new Event('local_db_update')); },
+            getProducts: () => window.DB.getData().products || [],
+            updateStock: (id, change) => { let d = window.DB.getData(); let p = d.products.find(x => x.id === id); if (p && p.stock + change >= 0) { p.stock += change; window.DB.saveData(d); return true; } return false; },
+            addProduct: (prod) => { let d = window.DB.getData(); d.products.push(prod); window.DB.saveData(d); },
+            deleteProduct: (id) => { let d = window.DB.getData(); d.products = d.products.filter(x => x.id !== id); window.DB.saveData(d); },
+            getUsers: () => window.DB.getData().users || [],
+            addUser: (user) => { let d = window.DB.getData(); d.users.push(user); window.DB.saveData(d); },
+            deleteUser: (id) => { let d = window.DB.getData(); d.users = d.users.filter(x => x.id !== id); window.DB.saveData(d); },
+            updateUserPassword: (id, newPassword) => { let d = window.DB.getData(); let u = d.users.find(x => x.id === id); if (u) { u.password = newPassword; window.DB.saveData(d); return true; } return false; },
+            getReviews: () => window.DB.getData().reviews || [],
+            addReview: (rev) => { let d = window.DB.getData(); d.reviews.unshift(rev); window.DB.saveData(d); },
+            updateReviewResponse: (id, resp) => { let d = window.DB.getData(); let r = d.reviews.find(x => Number(x.id) === Number(id)); if(r){ r.response = resp; window.DB.saveData(d); } },
+            deleteReview: (id) => { let d = window.DB.getData(); d.reviews = d.reviews.filter(x => x.id !== id); window.DB.saveData(d); },
+            getOrders: () => window.DB.getData().orders || [],
+            addOrder: (order) => { let d = window.DB.getData(); if(!d.orders) d.orders = []; d.orders.unshift(order); window.DB.saveData(d); },
+            updateOrderStatus: (id, status) => { let d = window.DB.getData(); let o = d.orders.find(x => x.id === id); if(o) { o.status = status; window.DB.saveData(d); } }
+        };
+        
+        window.DB.init();
+    </script>
+
+    <style>
+        :root { --marron-primario: #8A2A2B; --sidebar-bg: #1A1512; }
+        body { font-family: 'Manrope', sans-serif; background-color: #F3F4F6; margin: 0; overflow: hidden; }
+        .font-serif { font-family: 'Playfair Display', serif; }
+        .page-view { display: none; height: 100vh; width: 100vw; }
+        .page-view.active { display: flex; }
+        .login-bg { background-image: url('https://images.unsplash.com/photo-1555507036-ab1f4038808a?q=80&w=2000'); background-size: cover; background-position: center; }
+        
+        /* Sidebar & Layout */
+        aside { width: 260px; background-color: var(--sidebar-bg); color: white; display: flex; flex-direction: column; flex-shrink: 0; }
+        .nav-btn { display: flex; align-items: center; gap: 12px; padding: 16px 24px; color: #A0A0A0; transition: all 0.2s; cursor: pointer; border-left: 4px solid transparent; }
+        .nav-btn:hover { background-color: rgba(255,255,255,0.05); color: white; }
+        .nav-btn.active { background-color: rgba(138, 42, 43, 0.15); color: white; border-left-color: var(--marron-primario); }
+        main { flex-grow: 1; overflow-y: auto; padding: 32px; background-color: #F9FAFB; }
+        .admin-card { background-color: white; border-radius: 20px; padding: 24px; box-shadow: 0 4px 6px rgba(0,0,0,0.02); border: 1px solid #E5E7EB; }
+        .form-input { width: 100%; padding: 12px 16px; border-radius: 10px; border: 1px solid #E5E7EB; font-size: 14px; outline: none; transition: border-color 0.2s; }
+        .form-input:focus { border-color: var(--marron-primario); }
+
+        /* Modales */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 50; }
+        .modal-overlay.show { display: flex; }
+        .modal-content { background: white; width: 100%; max-width: 500px; border-radius: 24px; padding: 32px; transform: scale(0.95); opacity: 0; transition: all 0.3s; max-height: 90vh; overflow-y: auto; }
+        .modal-overlay.show .modal-content { transform: scale(1); opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <!-- VISTA: LOGIN (Solo Admin) -->
+    <div id="login-view" class="page-view active login-bg relative justify-center items-center">
+        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+        <div class="relative z-10 bg-white p-8 rounded-3xl shadow-2xl w-full max-w-md mx-6">
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-[#8A2A2B] rounded-full flex items-center justify-center text-white font-serif text-3xl mx-auto mb-4 shadow-lg">D</div>
+                <h2 class="font-serif text-3xl font-bold text-stone-900">Portal Administrador</h2>
+            </div>
+            <form onsubmit="event.preventDefault(); handleLogin(event);" class="space-y-4">
+                <input type="email" id="login-email" required class="form-input" placeholder="Correo Institucional">
+                <input type="password" id="login-pass" required class="form-input" placeholder="Contraseña">
+                <button type="submit" class="w-full bg-[#8A2A2B] text-white py-3.5 rounded-xl font-bold mt-4 hover:bg-[#6D2122] transition-colors shadow-md">Acceder</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- VISTA: PANEL ADMIN -->
+    <div id="admin-view" class="page-view bg-stone-100">
+        <aside>
+            <div class="p-6 mb-4 flex items-center gap-3">
+                <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-[#8A2A2B] font-serif text-xl shadow-lg">D</div>
+                <div><h1 class="font-serif text-lg font-bold leading-tight">Admin</h1><p class="text-[9px] uppercase tracking-widest text-stone-400">Panel Central</p></div>
+            </div>
+            <nav class="flex flex-col gap-1">
+                <button onclick="switchTab('products')" id="tab-products" class="nav-btn active"><i data-lucide="package" class="w-5 h-5"></i> Inventario Central</button>
+                <button onclick="switchTab('reviews')" id="tab-reviews" class="nav-btn"><i data-lucide="message-square" class="w-5 h-5"></i> Moderar Reseñas</button>
+                <button onclick="switchTab('users')" id="tab-users" class="nav-btn"><i data-lucide="users" class="w-5 h-5"></i> Cuentas y Seguridad</button>
+                <button onclick="switchTab('settings')" id="tab-settings" class="nav-btn"><i data-lucide="settings" class="w-5 h-5"></i> Mi Cuenta</button>
+            </nav>
+            <div class="mt-auto p-6 border-t border-white/10">
+                <button onclick="logout()" class="flex items-center gap-3 text-red-400 hover:text-red-500 transition-colors text-sm font-semibold w-full"><i data-lucide="log-out" class="w-5 h-5"></i> Cerrar Sesión</button>
+            </div>
+        </aside>
+
+        <main>
+            <!-- Admin: Productos -->
+            <section id="view-products" class="block">
+                <div class="flex justify-between items-center mb-8">
+                    <div>
+                        <h2 class="text-3xl font-bold text-stone-900 font-serif">Inventario en Tiempo Real</h2>
+                        <p class="text-sm text-stone-500">Agrega, edita el stock o elimina productos.</p>
+                    </div>
+                    <button onclick="openModal('modal-add-product')" class="bg-[#8A2A2B] text-white px-6 py-3 rounded-xl font-bold text-sm hover:bg-[#6D2122] transition-colors flex items-center gap-2 shadow-md">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Producto
+                    </button>
+                </div>
+                <div class="admin-card p-0">
+                    <table class="w-full text-left border-collapse">
+                        <thead><tr class="bg-stone-50 text-stone-500 text-xs uppercase border-b"><th class="p-4">Producto</th><th class="p-4">Categoría</th><th class="p-4">Precio</th><th class="p-4 text-center">Stock Disp.</th><th class="p-4 text-right">Acciones</th></tr></thead>
+                        <tbody id="products-table-body" class="divide-y divide-stone-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Admin: Reseñas -->
+            <section id="view-reviews" class="hidden">
+                <h2 class="text-3xl font-bold text-stone-900 font-serif mb-8">Gestión de Reseñas</h2>
+                <div id="reviews-container" class="grid grid-cols-1 gap-4"></div>
+            </section>
+
+            <!-- Admin: Usuarios (VER CONTRASEÑAS DE EMPLEADOS) -->
+            <section id="view-users" class="hidden">
+                <div class="flex justify-between items-center mb-8">
+                    <div>
+                        <h2 class="text-3xl font-bold text-stone-900 font-serif mb-2">Cuentas y Seguridad</h2>
+                        <p class="text-sm text-stone-500">Aquí puedes ver las contraseñas de los <b>Empleados</b> y dar de alta a nuevo personal.</p>
+                    </div>
+                    <button onclick="openModal('modal-add-user')" class="bg-[#8A2A2B] text-white px-6 py-3 rounded-xl font-bold text-sm hover:bg-[#6D2122] transition-colors flex items-center gap-2 shadow-md">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i> Nuevo Empleado
+                    </button>
+                </div>
+                <div class="admin-card p-0">
+                    <table class="w-full text-left border-collapse">
+                        <thead><tr class="bg-stone-50 text-stone-500 text-xs uppercase border-b">
+                            <th class="p-4">Nombre</th>
+                            <th class="p-4">Correo</th>
+                            <th class="p-4">Contraseña</th>
+                            <th class="p-4">Rol</th>
+                            <th class="p-4 text-right">Acciones</th>
+                        </tr></thead>
+                        <tbody id="users-table-body" class="divide-y divide-stone-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Admin: Configuración -->
+            <section id="view-settings" class="hidden">
+                <h2 class="text-3xl font-bold text-stone-900 font-serif mb-8">Seguridad de la Cuenta</h2>
+                <div class="admin-card max-w-md">
+                    <h3 class="text-lg font-bold text-stone-800 mb-2">Cambiar Mi Contraseña</h3>
+                    <form onsubmit="event.preventDefault(); handleChangePassword(event);" class="space-y-4">
+                        <div><label class="block text-xs font-bold text-stone-600 mb-1">Contraseña Actual</label><input type="password" id="current-password" required class="form-input"></div>
+                        <div><label class="block text-xs font-bold text-stone-600 mb-1">Nueva Contraseña</label><input type="password" id="new-password" required class="form-input"></div>
+                        <div><label class="block text-xs font-bold text-stone-600 mb-1">Confirmar Nueva Contraseña</label><input type="password" id="confirm-password" required class="form-input"></div>
+                        <button type="submit" class="w-full bg-[#8A2A2B] text-white py-3 rounded-xl font-bold mt-4 hover:bg-[#6D2122]">Actualizar Contraseña</button>
+                    </form>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODALES -->
+    <div id="modal-add-product" class="modal-overlay" onclick="if(event.target === this) closeModal('modal-add-product')">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-6"><h3 class="text-2xl font-serif font-bold">Nuevo Producto</h3><button type="button" onclick="closeModal('modal-add-product')" class="text-stone-400 hover:text-stone-900"><i data-lucide="x"></i></button></div>
+            <form id="form-add-product" onsubmit="event.preventDefault(); handleAddProduct(event);" class="space-y-4">
+                <div><label class="block text-xs font-bold text-stone-600 mb-1">Nombre del producto</label><input type="text" id="new-prod-name" required class="form-input" placeholder="Nombre del producto"></div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="block text-xs font-bold text-stone-600 mb-1">Categoría</label><select id="new-prod-cat" class="form-input"><option>Pasteles</option><option>Bebidas</option><option>Galletas</option><option>Pan Dulce</option><option>Postres</option><option>Chocolates</option></select></div>
+                    <div><label class="block text-xs font-bold text-stone-600 mb-1">Precio ($)</label><input type="number" id="new-prod-price" required class="form-input" placeholder="0.00" min="1"></div>
+                </div> 
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="block text-xs font-bold text-stone-600 mb-1">Stock Inicial</label><input type="number" id="new-prod-stock" required class="form-input" placeholder="0" min="0"></div>
+                    <div><label class="block text-xs font-bold text-stone-600 mb-1">Foto del Producto</label><input type="file" id="new-prod-file" accept="image/*" required class="w-full text-sm text-stone-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#8A2A2B]/10 file:text-[#8A2A2B] hover:file:bg-[#8A2A2B]/20 transition-all cursor-pointer bg-stone-50 rounded-xl border border-stone-200"></div>
+                </div>
+                <div><label class="block text-xs font-bold text-stone-600 mb-1">Ingredientes / Descripción</label><textarea id="new-prod-desc" required class="form-input" rows="2" placeholder="Detalles..."></textarea></div>
+                <button type="submit" class="w-full bg-[#8A2A2B] text-white py-3 rounded-xl font-bold mt-4 shadow-md">Guardar Producto</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal para Agregar Nuevo Usuario -->
+    <div id="modal-add-user" class="modal-overlay" onclick="if(event.target === this) closeModal('modal-add-user')">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-6"><h3 class="text-2xl font-serif font-bold">Nuevo Empleado / Repartidor</h3><button type="button" onclick="closeModal('modal-add-user')" class="text-stone-400 hover:text-stone-900"><i data-lucide="x"></i></button></div>
+            <form id="form-add-user" onsubmit="event.preventDefault(); handleAddUser(event);" class="space-y-4">
+                <div><label class="block text-xs font-bold text-stone-600 mb-1">Nombre Completo</label><input type="text" id="new-user-name" required class="form-input" placeholder="Nombre completo"></div>
+                <div><label class="block text-xs font-bold text-stone-600 mb-1">Correo Electrónico</label><input type="email" id="new-user-email" required class="form-input" placeholder="correo@empresa.com"></div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="block text-xs font-bold text-stone-600 mb-1">Contraseña</label><input type="text" id="new-user-pass" required class="form-input" placeholder="Contraseña"></div>
+                    <div><label class="block text-xs font-bold text-stone-600 mb-1">Rol</label><select id="new-user-role" class="form-input"><option value="employee">Empleado (Cocina)</option><option value="driver">Repartidor</option><option value="admin">Administrador</option></select></div>
+                </div>
+                <button type="submit" class="w-full bg-[#8A2A2B] text-white py-3 rounded-xl font-bold mt-4 shadow-md">Registrar Usuario</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-respond-review" class="modal-overlay" onclick="if(event.target === this) closeModal('modal-respond-review')">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4"><h3 class="text-xl font-serif font-bold">Responder al Cliente</h3><button type="button" onclick="closeModal('modal-respond-review')" class="text-stone-400 hover:text-stone-900"><i data-lucide="x"></i></button></div>
+            <div class="bg-stone-50 p-4 rounded-lg mb-4 border border-stone-200"><p id="review-preview-text" class="text-sm text-stone-600 italic"></p></div>
+            <form onsubmit="event.preventDefault(); handleRespondReview(event);">
+                <input type="hidden" id="respond-review-id">
+                <textarea id="respond-text" rows="4" required class="form-input mb-4" placeholder="Escribe la respuesta pública..."></textarea>
+                <button type="submit" class="w-full bg-stone-900 text-white py-3 rounded-xl font-bold shadow-md">Publicar Respuesta</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal para cambiar contraseña de empleado -->
+    <div id="modal-change-emp-password" class="modal-overlay" onclick="if(event.target === this) closeModal('modal-change-emp-password')">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4"><h3 class="text-xl font-serif font-bold">Cambiar Contraseña</h3><button type="button" onclick="closeModal('modal-change-emp-password')" class="text-stone-400 hover:text-stone-900 transition-colors"><i data-lucide="x"></i></button></div>
+            <form onsubmit="event.preventDefault(); handleEmpPasswordSubmit(event);">
+                <input type="hidden" id="emp-pass-user-id">
+                <label class="block text-xs font-bold text-stone-600 mb-1">Nueva Contraseña del Empleado</label>
+                <input type="text" id="emp-new-pass-input" required class="form-input mb-4" placeholder="Escribe la nueva contraseña...">
+                <button type="submit" class="w-full bg-stone-900 text-white py-3 rounded-xl font-bold shadow-md hover:bg-black transition-colors">Guardar Contraseña</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-6 right-6 bg-stone-900 text-white px-6 py-3 rounded-xl text-sm font-medium shadow-2xl transition-all opacity-0 translate-y-10 z-[3000]">Mensaje</div>
+
+    <script>
+        // Inicializamos la variable desde la memoria de sesión si existe
+        let currentUser = JSON.parse(sessionStorage.getItem('admin_session')) || null;
+
+        function handleLogin(e) {
+            const email = document.getElementById('login-email').value;
+            const pass = document.getElementById('login-pass').value;
+            
+            const user = window.DB.getUsers().find(u => u.email === email && u.password === pass && u.role === 'admin');
+            
+            if(user) {
+                currentUser = user; 
+                sessionStorage.setItem('admin_session', JSON.stringify(user)); // Guardamos en sessionStorage
+
+                document.getElementById('login-view').classList.remove('active');
+                document.getElementById('admin-view').classList.add('active'); 
+                
+                // Limpiar inputs
+                document.getElementById('login-email').value = '';
+                document.getElementById('login-pass').value = '';
+
+                renderAdminUI(); 
+                showToast(`¡Bienvenido, ${user.name}!`);
+            } else {
+                showToast('Credenciales incorrectas o no eres administrador.');
+            }
+        }
+
+        function logout() {
+            if(confirm("¿Cerrar sesión de administrador?")) {
+                currentUser = null;
+                sessionStorage.removeItem('admin_session'); // Eliminamos de la memoria de sesión
+                
+                document.querySelectorAll('.page-view').forEach(el => el.classList.remove('active'));
+                document.getElementById('login-view').classList.add('active');
+            }
+        }
+
+        function handleChangePassword(e) {
+            if (!currentUser) return;
+            const currentPass = document.getElementById('current-password').value;
+            const newPass = document.getElementById('new-password').value;
+            const confirmPass = document.getElementById('confirm-password').value;
+
+            if (currentPass !== currentUser.password) return showToast('La contraseña actual es incorrecta.');
+            if (newPass !== confirmPass) return showToast('Las contraseñas nuevas no coinciden.');
+            if (newPass.length < 3) return showToast('La nueva contraseña es muy corta.');
+
+            window.DB.updateUserPassword(currentUser.id, newPass);
+            currentUser.password = newPass;
+            sessionStorage.setItem('admin_session', JSON.stringify(currentUser)); // Actualizamos sessionStorage
+
+            document.getElementById('current-password').value = '';
+            document.getElementById('new-password').value = '';
+            document.getElementById('confirm-password').value = '';
+
+            showToast('¡Contraseña actualizada exitosamente!');
+        }
+
+        // Sincronización en tiempo real
+        window.addEventListener('storage', (e) => { if (e.key === DB_KEY && currentUser) renderAdminUI(); });
+        window.addEventListener('local_db_update', () => { if(currentUser) renderAdminUI(); });
+
+        function switchTab(tabId) {
+            ['products', 'reviews', 'users', 'settings'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+                document.getElementById(`tab-${t}`).classList.remove('active');
+            });
+            document.getElementById(`view-${tabId}`).classList.remove('hidden');
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+        }
+
+        function renderAdminUI() { renderProducts(); renderReviews(); renderUsers(); }
+        console.log(window.DB.getReviews());
+
+        function renderProducts() {
+            const tbody = document.getElementById('products-table-body'); tbody.innerHTML = '';
+            window.DB.getProducts().forEach(p => {
+                const stockColor = p.stock > 10 ? 'text-green-600' : (p.stock > 0 ? 'text-yellow-600' : 'text-red-600 font-bold');
+                tbody.insertAdjacentHTML('beforeend', `
+                    <tr>
+                        <td class="p-4 flex items-center gap-3"><img src="${p.img}" class="w-10 h-10 rounded-lg object-cover"> <span class="font-bold">${p.name}</span></td>
+                        <td class="p-4 text-stone-600">${p.category}</td>
+                        <td class="p-4 font-medium">$${p.price.toFixed(2)}</td>
+                        <td class="p-4"><div class="flex items-center justify-center gap-2"><button onclick="updateStock(${p.id}, -1)" class="w-6 h-6 bg-stone-100 rounded hover:bg-stone-200 transition-colors">-</button><span class="w-8 text-center ${stockColor}">${p.stock}</span><button onclick="updateStock(${p.id}, 1)" class="w-6 h-6 bg-stone-100 rounded hover:bg-stone-200 transition-colors">+</button></div></td>
+                        <td class="p-4 text-right"><button onclick="deleteProduct(${p.id})" class="text-stone-400 hover:text-red-600 transition-colors"><i data-lucide="trash-2" class="w-5 h-5"></i></button></td>
+                    </tr>
+                `);
+            });
+            lucide.createIcons();
+        }
+
+        function updateStock(id, change) { if(window.DB.updateStock(id, change)) showToast('Stock modificado'); renderProducts(); }
+        function deleteProduct(id) { if(confirm("¿Eliminar producto?")) { window.DB.deleteProduct(id); showToast('Producto eliminado'); renderProducts(); } }
+
+        function handleAddProduct(e) {
+            const fileInput = document.getElementById('new-prod-file');
+            const file = fileInput.files[0];
+            if (!file) return showToast('Selecciona una foto.');
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                window.DB.addProduct({
+                    id: Date.now(), 
+                    name: document.getElementById('new-prod-name').value, 
+                    category: document.getElementById('new-prod-cat').value,
+                    price: parseFloat(document.getElementById('new-prod-price').value), 
+                    stock: parseInt(document.getElementById('new-prod-stock').value),
+                    img: event.target.result, 
+                    desc: document.getElementById('new-prod-desc').value
+                });
+                closeModal('modal-add-product'); 
+                document.getElementById('form-add-product').reset(); 
+                showToast('Producto añadido exitosamente.'); 
+                renderProducts();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function renderReviews() {
+            const container = document.getElementById('reviews-container'); container.innerHTML = '';
+            const reviews = window.DB.getReviews();
+            if(reviews.length === 0) return container.innerHTML = '<p class="text-stone-500">No hay reseñas por el momento.</p>';
+
+            reviews.forEach(r => {
+let rating = Number(r.stars);
+if (isNaN(rating)) rating = 0;
+
+let stars = '';
+for (let i = 0; i < 5; i++) {
+    stars += `<span style="color:${i < rating ? '#FACC15' : '#D1D5DB'}; font-size:18px;">★</span>`;
+}
+console.log(typeof r.stars, r.stars);
+                let respHTML = r.response ? `<div class="mt-4 bg-[#FAF7F4] p-3 rounded-xl border border-[#E5E7EB]"><span class="text-[10px] uppercase font-bold text-[#8A2A2B]">Respuesta enviada:</span><p class="text-sm mt-1">${r.response}</p></div>` : '';
+                let btnHTML = !r.response ? `<button onclick="openRespondModal(${r.id})" class="text-sm font-bold text-[#8A2A2B] hover:underline">Responder</button>` : '<div></div>';
+                
+                container.insertAdjacentHTML('beforeend', `
+                    <div class="admin-card">
+                        <div class="flex justify-between items-start mb-3"><div><span class="font-bold">${r.user}</span> <span>Prod: ${r.productName || "Sin producto"}</span><div class="flex mt-1">${stars}</div></div><span class="text-xs text-stone-400">${r.date}</span></div>
+                        <p class="text-sm italic text-stone-700">"${r.text}"</p>
+                        ${respHTML}
+                        <div class="mt-4 pt-4 border-t border-stone-100 flex justify-between items-center">${btnHTML}<button onclick="deleteReview(${r.id})" class="text-sm text-stone-400 hover:text-red-600 flex items-center gap-1 transition-colors"><i data-lucide="trash" class="w-4 h-4"></i> Eliminar</button></div>
+                    </div>
+                `);
+            });
+            lucide.createIcons();
+        }
+
+  function openRespondModal(id) {
+    console.log("ID recibido:", id); // 👈 DEBUG
+
+    const r = window.DB.getReviews().find(x => Number(x.id) === Number(id));
+
+    if (r) {
+        document.getElementById('respond-review-id').value = r.id;
+        document.getElementById('review-preview-text').innerText = `"${r.text}"`;
+        openModal('modal-respond-review');
+    } else {
+        console.log("No se encontró la reseña");
+    }
+}
+
+function handleRespondReview(e) {
+    const id = Number(document.getElementById('respond-review-id').value);
+    const text = document.getElementById('respond-text').value;
+
+    console.log("Guardando respuesta para ID:", id); // 👈 DEBUG
+
+    if (!id) {
+        showToast("Error: ID no válido");
+        return;
+    }
+
+    window.DB.updateReviewResponse(id, text);
+
+    document.getElementById('respond-text').value = '';
+    closeModal('modal-respond-review'); 
+    showToast("Respuesta publicada"); 
+    renderReviews();
+}
+
+        function deleteReview(id) { if(confirm("¿Borrar reseña permanentemente?")) { window.DB.deleteReview(Number(id)); showToast("Reseña borrada"); renderReviews(); } }
+
+        function renderUsers() {
+            const tbody = document.getElementById('users-table-body');
+            tbody.innerHTML = '';
+            window.DB.getUsers().forEach(u => {
+                const isAdm = u.role === 'admin';
+                const isEmp = u.role === 'employee';
+                const isDriver = u.role === 'driver' || u.role === 'repartidor';
+                const showPass = isEmp || isDriver || isAdm; 
+                
+                const passStr = showPass 
+                    ? `<span class="font-mono bg-stone-100 px-2 py-1 rounded text-stone-600 font-bold border border-stone-200">${u.password}</span>` 
+                    : `<span class="text-stone-400 italic">Oculta por seguridad</span>`;
+
+                let roleBadge = '';
+                if(isAdm) roleBadge = '<span class="px-2 py-1 rounded text-xs font-bold bg-red-100 text-red-800">Admin</span>';
+                else if(isEmp) roleBadge = '<span class="px-2 py-1 rounded text-xs font-bold bg-blue-100 text-blue-800">Empleado</span>';
+                else if(isDriver) roleBadge = '<span class="px-2 py-1 rounded text-xs font-bold bg-green-100 text-green-800">Repartidor</span>';
+                else roleBadge = '<span class="px-2 py-1 rounded text-xs font-bold bg-stone-100 text-stone-600">Cliente</span>';
+
+                tbody.insertAdjacentHTML('beforeend', `
+                    <tr>
+                        <td class="p-4 font-bold flex items-center gap-3"><div class="w-8 h-8 rounded-full bg-stone-200 flex items-center justify-center text-xs text-stone-600">${u.name.charAt(0).toUpperCase()}</div>${u.name}</td>
+                        <td class="p-4">${u.email}</td>
+                        <td class="p-4">${passStr}</td>
+                        <td class="p-4">${roleBadge}</td>
+                        <td class="p-4 text-right">${!isAdm ? `${(isEmp || isDriver) ? `<button onclick="openChangeEmpPasswordModal(${u.id})" class="text-stone-400 hover:text-blue-600 transition-colors mr-2" title="Cambiar Contraseña"><i data-lucide="key" class="w-5 h-5"></i></button>` : ''}<button onclick="deleteUser(${u.id})" class="text-stone-400 hover:text-red-600 transition-colors" title="Eliminar"><i data-lucide="user-x" class="w-5 h-5"></i></button>`:''}</td>
+                    </tr>
+                `);
+            });
+            lucide.createIcons();
+        }
+        
+        function handleAddUser(e) {
+            const name = document.getElementById('new-user-name').value;
+            const email = document.getElementById('new-user-email').value;
+            const pass = document.getElementById('new-user-pass').value;
+            const role = document.getElementById('new-user-role').value;
+
+            if (window.DB.getUsers().find(u => u.email === email)) {
+                return showToast('Ese correo ya está registrado.');
+            }
+
+            window.DB.addUser({
+                id: Date.now(),
+                name: name,
+                email: email,
+                password: pass,
+                role: role
+            });
+
+            closeModal('modal-add-user');
+            document.getElementById('form-add-user').reset();
+            showToast('Personal registrado exitosamente.');
+            renderUsers();
+        }
+
+        function deleteUser(id) { if(confirm("¿Eliminar cuenta de este usuario?")) { window.DB.deleteUser(Number(id)); showToast("Usuario eliminado"); renderUsers(); } }
+
+        function openChangeEmpPasswordModal(id) {
+            document.getElementById('emp-pass-user-id').value = id;
+            document.getElementById('emp-new-pass-input').value = '';
+            openModal('modal-change-emp-password');
+        }
+
+        function handleEmpPasswordSubmit(e) {
+            const id = Number(document.getElementById('emp-pass-user-id').value);
+            const newPass = document.getElementById('emp-new-pass-input').value;
+            
+            if (newPass.length < 3) return showToast('La contraseña debe tener al menos 3 caracteres.');
+            
+            if (window.DB.updateUserPassword(id, newPass)) {
+                showToast("Contraseña de empleado actualizada");
+                closeModal('modal-change-emp-password');
+                renderUsers();
+            } else {
+                showToast("Error al actualizar contraseña");
+            }
+        }
+
+        function openModal(id) { 
+            const modal = document.getElementById(id);
+            if(modal) modal.classList.add('show'); 
+        }
+        
+        function closeModal(id) { 
+            const modal = document.getElementById(id);
+            if(modal) modal.classList.remove('show'); 
+        }
+        
+        function showToast(msg) { 
+            const t = document.getElementById('toast'); 
+            t.innerText = msg; 
+            t.classList.remove('opacity-0', 'translate-y-10'); 
+            setTimeout(() => t.classList.add('opacity-0','translate-y-10'), 3000); 
+        }
+
+        // INICIALIZAR LA VISTA AL CARGAR LA PÁGINA
+        window.onload = () => { 
+            lucide.createIcons(); 
+            // Verificamos si hay sesión guardada para no pedir login otra vez
+            if (currentUser) {
+                document.getElementById('login-view').classList.remove('active');
+                document.getElementById('admin-view').classList.add('active');
+                renderAdminUI();
+            }
+        };
+    </script>
+</body>
+</html>
